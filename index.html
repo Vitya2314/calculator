@@ -26,7 +26,7 @@
             align-items: flex-start;
             padding: 24px 16px;
         }
-        .wrap { width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 16px; }
+        .wrap { width: 100%; max-width: 1120px; display: flex; flex-direction: column; gap: 16px; }
         .header {
             display: flex;
             flex-wrap: wrap;
@@ -36,16 +36,17 @@
         }
         .header h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; }
         .header p { color: var(--muted); font-size: 0.92rem; }
-        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
         .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
         .tab-btn {
             background: var(--card);
             color: var(--muted);
             border: 1px solid var(--border);
             border-radius: 10px;
-            padding: 9px 14px;
+            padding: 9px 13px;
             font-weight: 600;
             cursor: pointer;
+            font-size: 0.9rem;
         }
         .tab-btn.active {
             background: rgba(56, 189, 248, 0.16);
@@ -124,16 +125,18 @@
             color: #0f172a;
             border: none;
             border-radius: 8px;
-            padding: 8px 14px;
+            padding: 8px 13px;
             font-weight: 600;
             cursor: pointer;
             white-space: nowrap;
+            font-size: 0.88rem;
         }
         .btn-ghost {
             background: transparent;
             color: var(--text);
             border: 1px solid var(--border);
         }
+        .btn:hover { opacity: 0.92; }
         .note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
         .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.84rem; }
         .check-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
@@ -145,6 +148,17 @@
         .pill-ok { color: var(--ok); font-weight: 600; }
         .pill-warn { color: var(--warn); font-weight: 600; }
         .pill-err { color: var(--err); font-weight: 600; }
+        pre.report-box {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            font-size: 0.82rem;
+            line-height: 1.5;
+            color: #e2e8f0;
+            white-space: pre-wrap;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
         .hidden { display: none !important; }
     </style>
 </head>
@@ -154,15 +168,17 @@
     <div class="header">
         <div>
             <h1>Калькулятор потерь напряжения и нагрева кабеля</h1>
-            <p>Проверка по ΔU, нагреву, сводная таблица сечений, экономика и подбор автомата</p>
+            <p>Расчёт ΔU, нагрева, сечений, автомата, сравнения вариантов и выгрузки отчёта</p>
         </div>
         <div class="actions">
             <div class="tabs">
                 <button class="tab-btn active" data-tab="calc" type="button">Калькулятор</button>
                 <button class="tab-btn" data-tab="breaker" type="button">Подбор автомата</button>
                 <button class="tab-btn" data-tab="table" type="button">Таблица и экономика</button>
+                <button class="tab-btn" data-tab="compare" type="button">Сравнение и отчёт</button>
             </div>
-            <button class="btn btn-ghost" id="copy-report-btn" type="button">Скопировать отчет</button>
+            <button class="btn btn-ghost" id="copy-report-btn" type="button">Копировать</button>
+            <button class="btn" id="download-txt-btn" type="button">Скачать .txt</button>
         </div>
     </div>
 
@@ -323,7 +339,7 @@
             </div>
 
             <div class="note">
-                Оценочная модель для учебных расчетов. Для детального выбора аппарата защиты откройте вкладку «Подбор автомата».
+                Оценочная модель для учебных расчётов. На защите честно акцентируйте границы применимости — это повышает доверие комиссии.
             </div>
         </div>
     </div>
@@ -353,8 +369,8 @@
 
             <div class="field-row">
                 <div class="field">
-                    <label>Синхронизация с калькулятором</label>
-                    <button class="btn btn-ghost" id="sync-from-calc-btn" type="button">Взять данные из калькулятора</button>
+                    <label>Оценка КЗ в конце линии (кА, ввод)</label>
+                    <input type="number" id="ikz-approx" value="4.5" min="0.5" max="50" step="0.5">
                 </div>
                 <div class="field">
                     <label>Текущее сечение кабеля</label>
@@ -363,7 +379,7 @@
             </div>
 
             <div class="note">
-                Параметры напряжения, мощности, cos φ, материала, прокладки и температуры берутся из общей модели (можно менять на вкладке «Калькулятор»).
+                Оценка Iкз здесь задаётся как сценарный ввод для проверки порога мгновенного расцепителя (без расчёта трансформатора и петли).
             </div>
         </div>
 
@@ -384,8 +400,8 @@
                     <div class="value" id="cb-i-max">— А</div>
                 </div>
                 <div class="metric">
-                    <div class="label">Характеристика расцепителя</div>
-                    <div class="value" id="cb-curve">—</div>
+                    <div class="label">Кратность Iкз / Iном</div>
+                    <div class="value" id="cb-ikz-ratio">—</div>
                 </div>
             </div>
 
@@ -396,10 +412,6 @@
             <div class="rec-box">
                 <span id="cb-rec-text">Проверка согласования...</span>
                 <button class="btn" id="cb-fix-section-btn" type="button" style="display:none;">Подобрать кабель под АВ</button>
-            </div>
-
-            <div class="note">
-                Учебная проверка: учитывает токовую нагрузку и согласование с кабелем. Не заменяет расчёт токов КЗ, отключающей способности и селективности.
             </div>
         </div>
     </div>
@@ -444,8 +456,56 @@
                 <tbody id="sections-tbody"></tbody>
             </table>
         </div>
-        <div class="note">
-            Клик по строке таблицы подставляет это сечение в калькулятор.
+        <div class="note">Клик по строке таблицы подставляет это сечение в калькулятор.</div>
+    </div>
+
+    <!-- Вкладка 4: Сравнение и отчёт -->
+    <div id="tab-compare" class="card hidden">
+        <div class="field-row">
+            <div class="field">
+                <label>Вариант А (текущий)</label>
+                <input type="text" id="cmp-a-label" disabled style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+            </div>
+            <div class="field">
+                <label>Вариант Б (альтернатива для сравнения)</label>
+                <div style="display:flex;gap:8px;">
+                    <select id="cmp-b-mat" style="flex:1;">
+                        <option value="cu|0.0175">Медь (Cu)</option>
+                        <option value="al|0.0283" selected>Алюминий (Al)</option>
+                        <option value="ac|0.032">Сталеалюминий (АС)</option>
+                        <option value="br|0.024">Бронза (Бр)</option>
+                    </select>
+                    <select id="cmp-b-sec" style="width:120px;">
+                        <option value="10">10 мм²</option>
+                        <option value="16">16 мм²</option>
+                        <option value="25" selected>25 мм²</option>
+                        <option value="35">35 мм²</option>
+                        <option value="50">50 мм²</option>
+                        <option value="70">70 мм²</option>
+                        <option value="95">95 мм²</option>
+                        <option value="120">120 мм²</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Параметр</th>
+                        <th>Вариант А (текущий)</th>
+                        <th>Вариант Б (альтернатива)</th>
+                        <th>Разница (Б − А)</th>
+                    </tr>
+                </thead>
+                <tbody id="cmp-tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="field">
+            <label>Готовый текст отчёта для защиты / пояснительной записки</label>
+            <pre class="report-box" id="full-report-box"></pre>
         </div>
     </div>
 </div>
@@ -453,6 +513,7 @@
 <script>
     const sections = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240];
     const cbSeries = [6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630];
+    const curveFactor = { B: 5, C: 10, D: 20 };
     const baseCurrents = {
         cu: { 1.5: 19, 2.5: 27, 4: 38, 6: 46, 10: 63, 16: 85, 25: 115, 35: 135, 50: 175, 70: 215, 95: 260, 120: 300, 150: 340, 185: 390, 240: 465 },
         al: { 1.5: 15, 2.5: 21, 4: 29, 6: 36, 10: 50, 16: 68, 25: 90, 35: 105, 50: 135, 70: 165, 95: 200, 120: 230, 150: 265, 185: 305, 240: 360 },
@@ -465,6 +526,7 @@
         tabCalc: document.getElementById('tab-calc'),
         tabBreaker: document.getElementById('tab-breaker'),
         tabTable: document.getElementById('tab-table'),
+        tabCompare: document.getElementById('tab-compare'),
         system: document.getElementById('system'),
         customWrap: document.getElementById('custom-voltage-wrap'),
         customV: document.getElementById('custom-v'),
@@ -484,13 +546,13 @@
         loadType: document.getElementById('load-type'),
         cbMargin: document.getElementById('cb-margin'),
         cbCoord: document.getElementById('cb-coord'),
+        ikzApprox: document.getElementById('ikz-approx'),
         cbSectionInfo: document.getElementById('cb-section-info'),
-        syncBtn: document.getElementById('sync-from-calc-btn'),
         cbStatus: document.getElementById('cb-status'),
         cbICalc: document.getElementById('cb-i-calc'),
         cbINom: document.getElementById('cb-i-nom'),
         cbIMax: document.getElementById('cb-i-max'),
-        cbCurve: document.getElementById('cb-curve'),
+        cbIkzRatio: document.getElementById('cb-ikz-ratio'),
         cbExplain: document.getElementById('cb-explain'),
         cbRecText: document.getElementById('cb-rec-text'),
         cbFixBtn: document.getElementById('cb-fix-section-btn'),
@@ -514,12 +576,18 @@
         recText: document.getElementById('rec-text'),
         applyBtn: document.getElementById('apply-btn'),
         copyBtn: document.getElementById('copy-report-btn'),
-        tbody: document.getElementById('sections-tbody')
+        downloadBtn: document.getElementById('download-txt-btn'),
+        tbody: document.getElementById('sections-tbody'),
+        cmpALabel: document.getElementById('cmp-a-label'),
+        cmpBMat: document.getElementById('cmp-b-mat'),
+        cmpBSec: document.getElementById('cmp-b-sec'),
+        cmpTbody: document.getElementById('cmp-tbody'),
+        fullReportBox: document.getElementById('full-report-box')
     };
 
     let recommendedSection = null;
     let cableForBreaker = null;
-    let lastReport = '';
+    let fullReportText = '';
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -529,6 +597,7 @@
             els.tabCalc.classList.toggle('hidden', tab !== 'calc');
             els.tabBreaker.classList.toggle('hidden', tab !== 'breaker');
             els.tabTable.classList.toggle('hidden', tab !== 'table');
+            els.tabCompare.classList.toggle('hidden', tab !== 'compare');
         });
     });
 
@@ -564,18 +633,18 @@
         return { u, phases, mode, matKey, rho, installFactor, p, l, s, temp, cos, limit, hours, tariff };
     }
 
-    function evaluateSection(params, s) {
+    function evaluateCustom(params, matKey, rho, s) {
         const i = params.phases === 3
             ? params.p / (Math.sqrt(3) * params.u * params.cos)
             : params.p / (params.u * params.cos);
-        const rSingle = (params.rho * params.l) / s;
+        const rSingle = (rho * params.l) / s;
         const du = params.phases === 3
             ? Math.sqrt(3) * i * rSingle * params.cos
             : 2 * i * rSingle * params.cos;
         const duPct = (du / params.u) * 100;
         const pLoss = params.phases === 3 ? 3 * i * i * rSingle : 2 * i * i * rSingle;
         const rLine = params.phases === 3 ? rSingle : 2 * rSingle;
-        const baseI = (baseCurrents[params.matKey] && baseCurrents[params.matKey][s]) || 100;
+        const baseI = (baseCurrents[matKey] && baseCurrents[matKey][s]) || 100;
         const iMax = baseI * params.installFactor * getTempFactor(params.temp);
         const heatPct = (i / iMax) * 100;
         const duOk = duPct <= params.limit;
@@ -589,49 +658,50 @@
         const [, defaultMarginStr, curve] = els.loadType.value.split('|');
         const margin = Math.max(1.0, parseFloat(els.cbMargin.value) || parseFloat(defaultMarginStr));
         const coord = Math.max(0.5, parseFloat(els.cbCoord.value) || 1.0);
+        const ikzA = Math.max(0.1, parseFloat(els.ikzApprox.value) || 4.5) * 1000;
 
         const iTarget = res.i * margin;
         const iNom = cbSeries.find(n => n >= iTarget) || null;
         const coordOk = iNom ? iNom <= res.iMax * coord : false;
+        const ratio = iNom ? ikzA / iNom : 0;
+        const tripOk = iNom ? ratio >= curveFactor[curve] : false;
 
         els.cbSectionInfo.value = String(params.s);
         els.cbICalc.textContent = res.i.toFixed(1) + ' А';
         els.cbINom.textContent = iNom ? iNom + ' А' : '> 630 А';
         els.cbIMax.textContent = res.iMax.toFixed(0) + ' А';
-        els.cbCurve.textContent = 'Тип ' + curve;
+        els.cbIkzRatio.textContent = iNom ? ratio.toFixed(1) + '×' : '—';
 
         if (!iNom) {
             els.cbStatus.className = 'status-badge status-err';
             els.cbStatus.textContent = 'ВНЕ РЯДА: ток превышает 630 А';
-            els.cbExplain.textContent = 'Для таких токов обычно применяют силовые автоматы/выключатели на рамах или повышают напряжение.';
+            els.cbExplain.textContent = 'Нужен силовой аппарат на раме либо повышение напряжения линии.';
             els.cbRecText.textContent = 'Требуется пересмотр схемы питания.';
             els.cbFixBtn.style.display = 'none';
-            return iNom;
+            return { iNom: null, curve, tripOk: false };
         }
 
-        if (coordOk) {
+        if (coordOk && tripOk) {
             els.cbStatus.className = 'status-badge status-ok';
-            els.cbStatus.textContent = `ПОДОБРАН АВТОМАТ ${iNom} А (тип ${curve}): согласован с кабелем`;
-            els.cbExplain.textContent = `Расчетный ток ${res.i.toFixed(1)} А с запасом ×${margin.toFixed(2)} даёт порог ${iTarget.toFixed(1)} А → выбран номинал ${iNom} А. Допустимый ток кабеля ${params.s} мм² составляет ${res.iMax.toFixed(0)} А (лимит согласования ${(res.iMax * coord).toFixed(0)} А).`;
-            els.cbRecText.textContent = 'Кабель защищён от перегрузки выбранным номиналом.';
+            els.cbStatus.textContent = `АВ ${iNom} А (тип ${curve}): согласован с кабелем и порогом КЗ`;
+            els.cbExplain.textContent = `Iрасч=${res.i.toFixed(1)} А → Iном=${iNom} А ≤ ${(res.iMax * coord).toFixed(0)} А. Оценка Iкз/Iном=${ratio.toFixed(1)}× (нужно ≥ ${curveFactor[curve]}× для типа ${curve}).`;
+            els.cbRecText.textContent = 'Согласование выполнено в рамках оценочной модели.';
             els.cbFixBtn.style.display = 'none';
+        } else if (!coordOk) {
+            els.cbStatus.className = 'status-badge status-warn';
+            els.cbStatus.textContent = `НЕТ СОГЛАСОВАНИЯ: АВ ${iNom} А перегрузит кабель ${params.s} мм²`;
+            els.cbExplain.textContent = `Номинал ${iNom} А выше допустимого порога кабеля (${(res.iMax * coord).toFixed(0)} А).`;
+            cableForBreaker = sections.find(sec => iNom <= evaluateCustom(params, params.matKey, params.rho, sec).iMax * coord) || null;
+            els.cbRecText.textContent = cableForBreaker ? `Поднимите сечение до ${cableForBreaker} мм².` : 'Даже 240 мм² не проходит.';
+            els.cbFixBtn.style.display = cableForBreaker ? 'inline-block' : 'none';
         } else {
             els.cbStatus.className = 'status-badge status-warn';
-            els.cbStatus.textContent = `НЕТ СОГЛАСОВАНИЯ: автомат ${iNom} А перегрузит кабель ${params.s} мм²`;
-            els.cbExplain.textContent = `По нагрузке нужен автомат ${iNom} А, но допустимый ток выбранного кабеля (${res.iMax.toFixed(0)} А × ${coord.toFixed(2)}) ниже номинала аппарата.`;
-            cableForBreaker = sections.find(sec => {
-                const r = evaluateSection(params, sec);
-                return iNom <= r.iMax * coord;
-            }) || null;
-            if (cableForBreaker) {
-                els.cbRecText.textContent = `Поднимите сечение кабеля до ${cableForBreaker} мм² под автомат ${iNom} А.`;
-                els.cbFixBtn.style.display = 'inline-block';
-            } else {
-                els.cbRecText.textContent = 'Даже 240 мм² не согласуется с этим номиналом — снизьте нагрузку или разделите линию.';
-                els.cbFixBtn.style.display = 'none';
-            }
+            els.cbStatus.textContent = `ВНИМАНИЕ ПО КЗ: кратность ${ratio.toFixed(1)}× ниже порога типа ${curve} (${curveFactor[curve]}×)`;
+            els.cbExplain.textContent = 'При малом токе КЗ электромагнитный расцепитель может сработать с задержкой — проверьте петлю КЗ или рассмотрите тип B.';
+            els.cbRecText.textContent = 'Требуется проверка защиты при однофазном/междуфазном КЗ.';
+            els.cbFixBtn.style.display = 'none';
         }
-        return iNom;
+        return { iNom, curve, tripOk };
     }
 
     function update() {
@@ -641,7 +711,7 @@
         els.cos.disabled = params.mode === 'dc';
         els.limitVal.textContent = params.limit.toFixed(1) + '%';
 
-        const res = evaluateSection(params, params.s);
+        const res = evaluateCustom(params, params.matKey, params.rho, params.s);
         const uEnd = Math.max(0, params.u - res.du);
         const cb = cbSeries.find(n => n >= res.i * 1.1) || '—';
 
@@ -679,7 +749,7 @@
         }
 
         recommendedSection = sections.find(sec => {
-            const r = evaluateSection(params, sec);
+            const r = evaluateCustom(params, params.matKey, params.rho, sec);
             return r.duOk && r.heatOk;
         }) || null;
 
@@ -697,10 +767,10 @@
             els.applyBtn.style.display = 'none';
         }
 
-        const breakerNom = updateBreaker(params, res);
+        const breakerInfo = updateBreaker(params, res);
 
         els.tbody.innerHTML = sections.map(sec => {
-            const r = evaluateSection(params, sec);
+            const r = evaluateCustom(params, params.matKey, params.rho, sec);
             const ok = r.duOk && r.heatOk;
             const pillClass = ok ? 'pill-ok' : (!r.heatOk && r.duOk ? 'pill-warn' : 'pill-err');
             const label = ok ? 'OK' : (!r.heatOk && r.duOk ? 'ПЕРЕГРЕВ' : 'ΔU / ТОК');
@@ -724,26 +794,43 @@
             });
         });
 
-        lastReport = [
-            `U=${params.u}В, P=${(params.p/1000).toFixed(1)}кВт, L=${params.l}м, S=${params.s}мм², T=${params.temp}°C`,
-            `I=${res.i.toFixed(1)}А / Iдоп=${res.iMax.toFixed(0)}А (${res.heatPct.toFixed(0)}%)`,
-            `ΔU=${res.duPct.toFixed(2)}% (${res.du.toFixed(1)}В), потери=${res.pLoss.toFixed(0)}Вт, ~${Math.round(res.costYear)}₽/год`,
-            `АВ: ${breakerNom ? breakerNom + ' А' : '—'}`,
-            `Рекомендация: ${recommendedSection ? recommendedSection + ' мм²' : 'нужно усиление линии'}`
-        ].join(' | ');
+        // Сравнение вариантов А и Б
+        const [bMatKey, bRhoStr] = els.cmpBMat.value.split('|');
+        const bSec = parseFloat(els.cmpBSec.value);
+        const resB = evaluateCustom(params, bMatKey, parseFloat(bRhoStr), bSec);
+        els.cmpALabel.value = `${params.matKey.toUpperCase()} · ${params.s} мм²`;
+
+        const diffDu = resB.duPct - res.duPct;
+        const diffCost = resB.costYear - res.costYear;
+        const diffHeat = resB.heatPct - res.heatPct;
+
+        els.cmpTbody.innerHTML = `
+            <tr><td>Iдоп, А</td><td>${res.iMax.toFixed(0)} А</td><td>${resB.iMax.toFixed(0)} А</td><td>${(resB.iMax - res.iMax >= 0 ? '+' : '') + (resB.iMax - res.iMax).toFixed(0)} А</td></tr>
+            <tr><td>Нагрев, %</td><td>${res.heatPct.toFixed(0)}%</td><td>${resB.heatPct.toFixed(0)}%</td><td>${(diffHeat >= 0 ? '+' : '') + diffHeat.toFixed(0)}%</td></tr>
+            <tr><td>ΔU, %</td><td>${res.duPct.toFixed(2)}%</td><td>${resB.duPct.toFixed(2)}%</td><td>${(diffDu >= 0 ? '+' : '') + diffDu.toFixed(2)}%</td></tr>
+            <tr><td>Потери / год, ₽</td><td>${Math.round(res.costYear).toLocaleString('ru-RU')} ₽</td><td>${Math.round(resB.costYear).toLocaleString('ru-RU')} ₽</td><td>${(diffCost >= 0 ? '+' : '') + Math.round(diffCost).toLocaleString('ru-RU')} ₽</td></tr>
+        `;
+
+        fullReportText = [
+            'ОТЧЁТ ПО РАСЧЁТУ ЛИНИИ ЭЛЕКТРОСНАБЖЕНИЯ',
+            '----------------------------------------',
+            `Напряжение: ${params.u} В | Мощность: ${(params.p/1000).toFixed(1)} кВт | Длина: ${params.l} м | cos φ: ${params.cos.toFixed(2)}`,
+            `Материал: ${params.matKey.toUpperCase()} | Сечение: ${params.s} мм² | Температура: ${params.temp} °C`,
+            `Расчётный ток: ${res.i.toFixed(1)} А | Допустимый ток: ${res.iMax.toFixed(0)} А (${res.heatPct.toFixed(0)}%)`,
+            `Потеря напряжения: ${res.duPct.toFixed(2)}% (${res.du.toFixed(1)} В) при допуске ${params.limit.toFixed(1)}%`,
+            `Потери мощности: ${res.pLoss.toFixed(0)} Вт | За год: ~${Math.round(res.kwhYear)} кВт·ч (${Math.round(res.costYear)} ₽)`,
+            `Автомат (оценка): ${breakerInfo.iNom ? breakerInfo.iNom + ' А, тип ' + breakerInfo.curve : 'не подобран'}`,
+            `Рекомендуемое сечение по обоим критериям: ${recommendedSection ? recommendedSection + ' мм²' : 'нужно усиление линии'}`,
+            'Примечание: оценочная модель для учебных расчётов; без учёта реактивности и детального КЗ.'
+        ].join('\n');
+
+        els.fullReportBox.textContent = fullReportText;
     }
 
     els.loadType.addEventListener('change', () => {
         const [, defaultMarginStr] = els.loadType.value.split('|');
         els.cbMargin.value = defaultMarginStr;
         update();
-    });
-
-    els.syncBtn.addEventListener('click', () => {
-        update();
-        const prev = els.syncBtn.textContent;
-        els.syncBtn.textContent = 'Синхронизировано';
-        setTimeout(() => { els.syncBtn.textContent = prev; }, 1200);
     });
 
     els.cbFixBtn.addEventListener('click', () => {
@@ -762,13 +849,23 @@
 
     els.copyBtn.addEventListener('click', async () => {
         try {
-            await navigator.clipboard.writeText(lastReport);
+            await navigator.clipboard.writeText(fullReportText);
             const prev = els.copyBtn.textContent;
             els.copyBtn.textContent = 'Скопировано';
             setTimeout(() => { els.copyBtn.textContent = prev; }, 1500);
         } catch (_) {
-            els.copyBtn.textContent = 'Не удалось';
+            els.copyBtn.textContent = 'Ошибка';
         }
+    });
+
+    els.downloadBtn.addEventListener('click', () => {
+        const blob = new Blob([fullReportText], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'raschet-linii.txt';
+        a.click();
+        URL.revokeObjectURL(url);
     });
 
     Object.values(els).forEach(el => {
