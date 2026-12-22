@@ -26,26 +26,40 @@
             align-items: flex-start;
             padding: 24px 16px;
         }
-        .container {
-            width: 100%;
-            max-width: 1040px;
+        .wrap { width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 16px; }
+        .header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        .header h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; }
+        .header p { color: var(--muted); font-size: 0.92rem; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tabs { display: flex; gap: 8px; }
+        .tab-btn {
+            background: var(--card);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            background: rgba(56, 189, 248, 0.16);
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+        .grid-2 {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 20px;
         }
         @media (max-width: 820px) {
-            .container { grid-template-columns: 1fr; }
+            .grid-2 { grid-template-columns: 1fr; }
         }
-        .header {
-            grid-column: 1 / -1;
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            align-items: flex-end;
-            gap: 12px;
-        }
-        .header h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; }
-        .header p { color: var(--muted); font-size: 0.92rem; }
         .card {
             background: var(--card);
             border: 1px solid var(--border);
@@ -66,7 +80,6 @@
             padding: 10px 12px;
             font-size: 0.94rem;
             outline: none;
-            transition: border 0.2s;
         }
         select:focus, input[type="number"]:focus { border-color: var(--accent); }
         input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
@@ -121,188 +134,248 @@
             color: var(--text);
             border: 1px solid var(--border);
         }
-        .btn:hover { opacity: 0.9; }
         .note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
         .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.84rem; }
         .check-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+        th { background: rgba(15, 23, 42, 0.7); color: var(--muted); font-weight: 600; }
+        tr.selected { background: rgba(56, 189, 248, 0.12); }
+        .pill-ok { color: var(--ok); font-weight: 600; }
+        .pill-warn { color: var(--warn); font-weight: 600; }
+        .pill-err { color: var(--err); font-weight: 600; }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
-<div class="container">
+<div class="wrap">
     <div class="header">
         <div>
             <h1>Калькулятор потерь напряжения и нагрева кабеля</h1>
-            <p>Проверка по ΔU и длительно допустимому току (быт, промсеть, ПС и тяговые линии)</p>
+            <p>Проверка по ΔU, нагреву, сводная таблица сечений и оценка стоимости потерь</p>
         </div>
-        <button class="btn btn-ghost" id="copy-report-btn" type="button">Скопировать отчет</button>
-    </div>
-
-    <!-- Левая колонка: Параметры -->
-    <div class="card">
-        <div class="field">
-            <label>Система и напряжение сети</label>
-            <select id="system">
-                <option value="220|1|ac">220 В (1 фаза, переменный ток)</option>
-                <option value="380|3|ac" selected>380 В (3 фазы, переменный ток)</option>
-                <option value="6000|3|ac">6 кВ (3 фазы, распределительная сеть)</option>
-                <option value="10000|3|ac">10 кВ (3 фазы, распределительная сеть)</option>
-                <option value="3000|1|dc">3 кВ (постоянный ток, тяговая сеть)</option>
-                <option value="27500|1|ac">27,5 кВ (переменный ток, тяговая сеть)</option>
-                <option value="custom">Свое напряжение...</option>
-            </select>
-        </div>
-
-        <div class="field-row" id="custom-voltage-wrap" style="display: none;">
-            <div class="field">
-                <label>Напряжение (В)</label>
-                <input type="number" id="custom-v" value="24" min="1" step="1">
+        <div class="actions">
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="calc" type="button">Калькулятор</button>
+                <button class="tab-btn" data-tab="table" type="button">Таблица и экономика</button>
             </div>
-            <div class="field">
-                <label>Тип сети</label>
-                <select id="custom-type">
-                    <option value="dc">Постоянный ток (DC)</option>
-                    <option value="1ac">1 фаза (AC)</option>
-                    <option value="3ac">3 фазы (AC)</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="field-row">
-            <div class="field">
-                <label>Материал проводника</label>
-                <select id="material">
-                    <option value="cu|0.0175">Медь (Cu) — ρ 0.0175</option>
-                    <option value="al|0.0283">Алюминий (Al) — ρ 0.0283</option>
-                    <option value="ac|0.032">Сталеалюминий (АС) — ρ 0.032</option>
-                    <option value="br|0.024">Бронза (Бр) — ρ 0.024</option>
-                    <option value="fe|0.12">Сталь (Fe) — ρ 0.12</option>
-                </select>
-            </div>
-            <div class="field">
-                <label>Способ прокладки</label>
-                <select id="install">
-                    <option value="air|1.0" selected>Открыто / воздух (×1.00)</option>
-                    <option value="pipe|0.82">В трубе / коробе (×0.82)</option>
-                    <option value="ground|1.15">В земле / траншее (×1.15)</option>
-                    <option value="traction|1.25">Контакт / тяговый фидер (×1.25)</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="field-row">
-            <div class="field">
-                <label>Мощность нагрузки (кВт)</label>
-                <input type="number" id="power" value="45" min="0.1" step="0.5">
-            </div>
-            <div class="field">
-                <label>Длина линии в 1 конец (м)</label>
-                <input type="number" id="length" value="150" min="1" step="5">
-            </div>
-        </div>
-
-        <div class="field-row">
-            <div class="field">
-                <label>Сечение жилы (мм²)</label>
-                <select id="section">
-                    <option value="1.5">1.5</option>
-                    <option value="2.5">2.5</option>
-                    <option value="4">4</option>
-                    <option value="6">6</option>
-                    <option value="10" selected>10</option>
-                    <option value="16">16</option>
-                    <option value="25">25</option>
-                    <option value="35">35</option>
-                    <option value="50">50</option>
-                    <option value="70">70</option>
-                    <option value="95">95</option>
-                    <option value="120">120</option>
-                    <option value="150">150</option>
-                    <option value="185">185</option>
-                    <option value="240">240</option>
-                </select>
-            </div>
-            <div class="field">
-                <label>Температура среды (°C)</label>
-                <input type="number" id="temp" value="25" min="-40" max="80" step="1">
-            </div>
-        </div>
-
-        <div class="field-row">
-            <div class="field">
-                <label>cos φ <span id="cos-val">0.85</span></label>
-                <input type="range" id="cos" min="0.6" max="1" step="0.01" value="0.85">
-            </div>
-            <div class="field">
-                <label>Допуск ΔU <span id="limit-val">5.0%</span></label>
-                <input type="range" id="limit" min="1" max="15" step="0.5" value="5">
-            </div>
+            <button class="btn btn-ghost" id="copy-report-btn" type="button">Скопировать отчет</button>
         </div>
     </div>
 
-    <!-- Правая колонка: Результаты -->
-    <div class="card">
-        <div id="status" class="status-badge status-ok">Проверка...</div>
+    <!-- Вкладка 1: Калькулятор -->
+    <div id="tab-calc" class="grid-2">
+        <div class="card">
+            <div class="field">
+                <label>Система и напряжение сети</label>
+                <select id="system">
+                    <option value="220|1|ac">220 В (1 фаза, переменный ток)</option>
+                    <option value="380|3|ac" selected>380 В (3 фазы, переменный ток)</option>
+                    <option value="6000|3|ac">6 кВ (3 фазы, распределительная сеть)</option>
+                    <option value="10000|3|ac">10 кВ (3 фазы, распределительная сеть)</option>
+                    <option value="3000|1|dc">3 кВ (постоянный ток, тяговая сеть)</option>
+                    <option value="27500|1|ac">27,5 кВ (переменный ток, тяговая сеть)</option>
+                    <option value="custom">Свое напряжение...</option>
+                </select>
+            </div>
 
-        <div class="checks">
-            <div class="check-item" id="check-du">ΔU: —</div>
-            <div class="check-item" id="check-heat">Нагрев: —</div>
+            <div class="field-row hidden" id="custom-voltage-wrap">
+                <div class="field">
+                    <label>Напряжение (В)</label>
+                    <input type="number" id="custom-v" value="24" min="1" step="1">
+                </div>
+                <div class="field">
+                    <label>Тип сети</label>
+                    <select id="custom-type">
+                        <option value="dc">Постоянный ток (DC)</option>
+                        <option value="1ac">1 фаза (AC)</option>
+                        <option value="3ac">3 фазы (AC)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Материал проводника</label>
+                    <select id="material">
+                        <option value="cu|0.0175">Медь (Cu) — ρ 0.0175</option>
+                        <option value="al|0.0283">Алюминий (Al) — ρ 0.0283</option>
+                        <option value="ac|0.032">Сталеалюминий (АС) — ρ 0.032</option>
+                        <option value="br|0.024">Бронза (Бр) — ρ 0.024</option>
+                        <option value="fe|0.12">Сталь (Fe) — ρ 0.12</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Способ прокладки</label>
+                    <select id="install">
+                        <option value="air|1.0" selected>Открыто / воздух (×1.00)</option>
+                        <option value="pipe|0.82">В трубе / коробе (×0.82)</option>
+                        <option value="ground|1.15">В земле / траншее (×1.15)</option>
+                        <option value="traction|1.25">Контакт / тяговый фидер (×1.25)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Мощность нагрузки (кВт)</label>
+                    <input type="number" id="power" value="45" min="0.1" step="0.5">
+                </div>
+                <div class="field">
+                    <label>Длина линии в 1 конец (м)</label>
+                    <input type="number" id="length" value="150" min="1" step="5">
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Сечение жилы (мм²)</label>
+                    <select id="section">
+                        <option value="1.5">1.5</option>
+                        <option value="2.5">2.5</option>
+                        <option value="4">4</option>
+                        <option value="6">6</option>
+                        <option value="10" selected>10</option>
+                        <option value="16">16</option>
+                        <option value="25">25</option>
+                        <option value="35">35</option>
+                        <option value="50">50</option>
+                        <option value="70">70</option>
+                        <option value="95">95</option>
+                        <option value="120">120</option>
+                        <option value="150">150</option>
+                        <option value="185">185</option>
+                        <option value="240">240</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Температура среды (°C)</label>
+                    <input type="number" id="temp" value="25" min="-40" max="80" step="1">
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>cos φ <span id="cos-val">0.85</span></label>
+                    <input type="range" id="cos" min="0.6" max="1" step="0.01" value="0.85">
+                </div>
+                <div class="field">
+                    <label>Допуск ΔU <span id="limit-val">5.0%</span></label>
+                    <input type="range" id="limit" min="1" max="15" step="0.5" value="5">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div id="status" class="status-badge status-ok">Проверка...</div>
+
+            <div class="checks">
+                <div class="check-item" id="check-du">ΔU: —</div>
+                <div class="check-item" id="check-heat">Нагрев: —</div>
+            </div>
+
+            <div class="metric-grid">
+                <div class="metric">
+                    <div class="label">Расчетный ток (I)</div>
+                    <div class="value" id="res-current">— А</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Допустимый ток (Iдоп)</div>
+                    <div class="value" id="res-imax">— А</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Потеря напряжения (ΔU)</div>
+                    <div class="value" id="res-du-pct">— %</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Напряжение в конце</div>
+                    <div class="value" id="res-u-end">— В</div>
+                </div>
+            </div>
+
+            <div class="result-box">
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
+                    <span>Загрузка по ΔU</span>
+                    <span id="bar-du-text">0% / 5%</span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill" id="bar-du"></div></div>
+
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-top:4px;">
+                    <span>Нагрев (I / Iдоп)</span>
+                    <span id="bar-heat-text">0%</span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill" id="bar-heat"></div></div>
+
+                <div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">
+                    ΔU: <strong id="res-du-v" style="color:var(--text);">— В</strong> ·
+                    R: <strong id="res-r" style="color:var(--text);">— Ом</strong> ·
+                    Потери: <strong id="res-ploss" style="color:var(--text);">— Вт</strong> ·
+                    Ориентир АВ: <strong id="res-cb" style="color:var(--text);">— А</strong>
+                </div>
+            </div>
+
+            <div class="rec-box">
+                <span id="rec-text">Подбор сечения...</span>
+                <button class="btn" id="apply-btn" type="button" style="display:none;">Применить</button>
+            </div>
+
+            <div class="note">
+                Оценочная модель для учебных расчетов. Номинал аппарата защиты приведен как грубый ориентир и не заменяет расчет токов КЗ и селективности.
+            </div>
+        </div>
+    </div>
+
+    <!-- Вкладка 2: Таблица и экономика -->
+    <div id="tab-table" class="card hidden">
+        <div class="field-row">
+            <div class="field">
+                <label>Работа в год (часов)</label>
+                <input type="number" id="hours-year" value="4000" min="1" max="8760" step="100">
+            </div>
+            <div class="field">
+                <label>Тариф (руб / кВт·ч)</label>
+                <input type="number" id="tariff" value="7" min="0.1" step="0.5">
+            </div>
         </div>
 
         <div class="metric-grid">
             <div class="metric">
-                <div class="label">Расчетный ток (I)</div>
-                <div class="value" id="res-current">— А</div>
+                <div class="label">Потери энергии за год (выбранное S)</div>
+                <div class="value" id="res-kwh">— кВт·ч</div>
             </div>
             <div class="metric">
-                <div class="label">Допустимый ток (Iдоп)</div>
-                <div class="value" id="res-imax">— А</div>
-            </div>
-            <div class="metric">
-                <div class="label">Потеря напряжения (ΔU)</div>
-                <div class="value" id="res-du-pct">— %</div>
-            </div>
-            <div class="metric">
-                <div class="label">Напряжение в конце</div>
-                <div class="value" id="res-u-end">— В</div>
+                <div class="label">Примерная стоимость потерь / год</div>
+                <div class="value" id="res-cost">— ₽</div>
             </div>
         </div>
 
-        <div class="result-box">
-            <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
-                <span>Загрузка по ΔU</span>
-                <span id="bar-du-text">0% / 5%</span>
-            </div>
-            <div class="bar-bg"><div class="bar-fill" id="bar-du"></div></div>
-
-            <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-top:4px;">
-                <span>Нагрев (I / Iдоп)</span>
-                <span id="bar-heat-text">0%</span>
-            </div>
-            <div class="bar-bg"><div class="bar-fill" id="bar-heat"></div></div>
-
-            <div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">
-                ΔU в вольтах: <strong id="res-du-v" style="color:var(--text);">— В</strong> ·
-                Сопротивление: <strong id="res-r" style="color:var(--text);">— Ом</strong> ·
-                Потери: <strong id="res-ploss" style="color:var(--text);">— Вт</strong>
-            </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Сечение</th>
+                        <th>Iдоп, А</th>
+                        <th>Нагрев</th>
+                        <th>ΔU, %</th>
+                        <th>Потери, кВт</th>
+                        <th>Потери / год, ₽</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody id="sections-tbody"></tbody>
+            </table>
         </div>
-
-        <div class="rec-box">
-            <span id="rec-text">Подбор сечения...</span>
-            <button class="btn" id="apply-btn" type="button" style="display:none;">Применить</button>
-        </div>
-
         <div class="note">
-            Оценочная модель для учебных и проектных расчетов: базовые токовые таблицы пересчитываются с учетом способа прокладки и температуры среды.
+            Клик по строке таблицы подставляет это сечение в калькулятор.
         </div>
     </div>
 </div>
 
 <script>
     const sections = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240];
-
-    // Базовые длительно допустимые токи (упрощенная таблица для воздуха, А)
+    const cbSeries = [6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630];
     const baseCurrents = {
         cu: { 1.5: 19, 2.5: 27, 4: 38, 6: 46, 10: 63, 16: 85, 25: 115, 35: 135, 50: 175, 70: 215, 95: 260, 120: 300, 150: 340, 185: 390, 240: 465 },
         al: { 1.5: 15, 2.5: 21, 4: 29, 6: 36, 10: 50, 16: 68, 25: 90, 35: 105, 50: 135, 70: 165, 95: 200, 120: 230, 150: 265, 185: 305, 240: 360 },
@@ -312,6 +385,8 @@
     };
 
     const els = {
+        tabCalc: document.getElementById('tab-calc'),
+        tabTable: document.getElementById('tab-table'),
         system: document.getElementById('system'),
         customWrap: document.getElementById('custom-voltage-wrap'),
         customV: document.getElementById('custom-v'),
@@ -326,32 +401,46 @@
         cosVal: document.getElementById('cos-val'),
         limit: document.getElementById('limit'),
         limitVal: document.getElementById('limit-val'),
+        hoursYear: document.getElementById('hours-year'),
+        tariff: document.getElementById('tariff'),
         status: document.getElementById('status'),
         checkDu: document.getElementById('check-du'),
         checkHeat: document.getElementById('check-heat'),
         resCurrent: document.getElementById('res-current'),
         resImax: document.getElementById('res-imax'),
         resDuPct: document.getElementById('res-du-pct'),
-        resDuV: document.getElementById('res-du-v'),
         resUEnd: document.getElementById('res-u-end'),
+        resDuV: document.getElementById('res-du-v'),
         resR: document.getElementById('res-r'),
         resPLoss: document.getElementById('res-ploss'),
+        resCb: document.getElementById('res-cb'),
+        resKwh: document.getElementById('res-kwh'),
+        resCost: document.getElementById('res-cost'),
         barDu: document.getElementById('bar-du'),
         barHeat: document.getElementById('bar-heat'),
         barDuText: document.getElementById('bar-du-text'),
         barHeatText: document.getElementById('bar-heat-text'),
         recText: document.getElementById('rec-text'),
         applyBtn: document.getElementById('apply-btn'),
-        copyBtn: document.getElementById('copy-report-btn')
+        copyBtn: document.getElementById('copy-report-btn'),
+        tbody: document.getElementById('sections-tbody')
     };
 
     let recommendedSection = null;
     let lastReport = '';
 
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const isTable = btn.dataset.tab === 'table';
+            els.tabCalc.classList.toggle('hidden', isTable);
+            els.tabTable.classList.toggle('hidden', !isTable);
+        });
+    });
+
     function getTempFactor(tempC) {
-        // Защита от деления на ноль при экстремальных температурах
-        const denom = Math.max(15, 70 - 25);
-        const factor = Math.sqrt(Math.max(0.25, (70 - tempC) / denom));
+        const factor = Math.sqrt(Math.max(0.25, (70 - tempC) / 45));
         return Math.min(1.35, Math.max(0.35, factor));
     }
 
@@ -377,35 +466,34 @@
         const temp = parseFloat(els.temp.value) || 25;
         const cos = mode === 'dc' ? 1.0 : parseFloat(els.cos.value);
         const limit = parseFloat(els.limit.value);
-        return { u, phases, mode, matKey, rho, installFactor, p, l, s, temp, cos, limit };
+        const hours = Math.max(1, parseFloat(els.hoursYear.value) || 4000);
+        const tariff = Math.max(0.01, parseFloat(els.tariff.value) || 7);
+        return { u, phases, mode, matKey, rho, installFactor, p, l, s, temp, cos, limit, hours, tariff };
     }
 
     function evaluateSection(params, s) {
         const i = params.phases === 3
             ? params.p / (Math.sqrt(3) * params.u * params.cos)
             : params.p / (params.u * params.cos);
-
         const rSingle = (params.rho * params.l) / s;
         const du = params.phases === 3
             ? Math.sqrt(3) * i * rSingle * params.cos
             : 2 * i * rSingle * params.cos;
-
         const duPct = (du / params.u) * 100;
         const pLoss = params.phases === 3 ? 3 * i * i * rSingle : 2 * i * i * rSingle;
         const rLine = params.phases === 3 ? rSingle : 2 * rSingle;
-
         const baseI = (baseCurrents[params.matKey] && baseCurrents[params.matKey][s]) || 100;
         const iMax = baseI * params.installFactor * getTempFactor(params.temp);
         const heatPct = (i / iMax) * 100;
-
         const duOk = duPct <= params.limit;
         const heatOk = i <= iMax;
-
-        return { i, iMax, du, duPct, duOk, heatOk, heatPct, rLine, pLoss };
+        const kwhYear = (pLoss / 1000) * params.hours;
+        const costYear = kwhYear * params.tariff;
+        return { i, iMax, du, duPct, duOk, heatOk, heatPct, rLine, pLoss, kwhYear, costYear };
     }
 
     function update() {
-        els.customWrap.style.display = els.system.value === 'custom' ? 'grid' : 'none';
+        els.customWrap.classList.toggle('hidden', els.system.value !== 'custom');
         const params = getParams();
         els.cosVal.textContent = params.mode === 'dc' ? '1.00 (DC)' : params.cos.toFixed(2);
         els.cos.disabled = params.mode === 'dc';
@@ -413,6 +501,7 @@
 
         const res = evaluateSection(params, params.s);
         const uEnd = Math.max(0, params.u - res.du);
+        const cb = cbSeries.find(n => n >= res.i * 1.1) || '—';
 
         els.resCurrent.textContent = res.i.toFixed(1) + ' А';
         els.resImax.textContent = res.iMax.toFixed(0) + ' А';
@@ -420,20 +509,19 @@
         els.resUEnd.textContent = uEnd.toFixed(1) + ' В';
         els.resDuV.textContent = res.du.toFixed(1) + ' В';
         els.resR.textContent = res.rLine.toFixed(3) + ' Ом';
-        els.resPLoss.textContent = res.pLoss >= 1000
-            ? (res.pLoss / 1000).toFixed(2) + ' кВт'
-            : res.pLoss.toFixed(0) + ' Вт';
+        els.resPLoss.textContent = res.pLoss >= 1000 ? (res.pLoss / 1000).toFixed(2) + ' кВт' : res.pLoss.toFixed(0) + ' Вт';
+        els.resCb.textContent = cb === '—' ? '—' : cb + ' А';
+
+        els.resKwh.textContent = Math.round(res.kwhYear).toLocaleString('ru-RU') + ' кВт·ч';
+        els.resCost.textContent = Math.round(res.costYear).toLocaleString('ru-RU') + ' ₽';
 
         els.checkDu.textContent = res.duOk ? `ΔU: OK (${res.duPct.toFixed(2)}%)` : `ΔU: ПРЕВЫШЕНИЕ (${res.duPct.toFixed(2)}%)`;
         els.checkHeat.textContent = res.heatOk ? `Нагрев: OK (${res.heatPct.toFixed(0)}%)` : `Нагрев: ПЕРЕГРЕВ (${res.heatPct.toFixed(0)}%)`;
 
-        const duRatio = Math.min(100, (res.duPct / params.limit) * 100);
-        const heatRatio = Math.min(100, res.heatPct);
-        els.barDu.style.width = duRatio + '%';
-        els.barHeat.style.width = heatRatio + '%';
+        els.barDu.style.width = Math.min(100, (res.duPct / params.limit) * 100) + '%';
+        els.barHeat.style.width = Math.min(100, res.heatPct) + '%';
         els.barDuText.textContent = `${res.duPct.toFixed(2)}% / ${params.limit.toFixed(1)}%`;
         els.barHeatText.textContent = `${res.heatPct.toFixed(0)}% от Iдоп`;
-
         els.barDu.style.background = res.duOk ? 'var(--ok)' : 'var(--err)';
         els.barHeat.style.background = res.heatOk ? (res.heatPct > 85 ? 'var(--warn)' : 'var(--ok)') : 'var(--err)';
 
@@ -467,10 +555,35 @@
             els.applyBtn.style.display = 'none';
         }
 
+        els.tbody.innerHTML = sections.map(sec => {
+            const r = evaluateSection(params, sec);
+            const ok = r.duOk && r.heatOk;
+            const pillClass = ok ? 'pill-ok' : (!r.heatOk && r.duOk ? 'pill-warn' : 'pill-err');
+            const label = ok ? 'OK' : (!r.heatOk && r.duOk ? 'ПЕРЕГРЕВ' : 'ΔU / ТОК');
+            const cls = sec === params.s ? ' class="selected"' : '';
+            return `<tr${cls} data-sec="${sec}" style="cursor:pointer;">
+                <td><strong>${sec} мм²</strong></td>
+                <td>${r.iMax.toFixed(0)} А</td>
+                <td>${r.heatPct.toFixed(0)}%</td>
+                <td>${r.duPct.toFixed(2)}%</td>
+                <td>${(r.pLoss / 1000).toFixed(2)}</td>
+                <td>${Math.round(r.costYear).toLocaleString('ru-RU')}</td>
+                <td class="${pillClass}">${label}</td>
+            </tr>`;
+        }).join('');
+
+        els.tbody.querySelectorAll('tr').forEach(tr => {
+            tr.addEventListener('click', () => {
+                els.section.value = tr.dataset.sec;
+                update();
+                document.querySelector('[data-tab="calc"]').click();
+            });
+        });
+
         lastReport = [
             `U=${params.u}В, P=${(params.p/1000).toFixed(1)}кВт, L=${params.l}м, S=${params.s}мм², T=${params.temp}°C`,
             `I=${res.i.toFixed(1)}А / Iдоп=${res.iMax.toFixed(0)}А (${res.heatPct.toFixed(0)}%)`,
-            `ΔU=${res.duPct.toFixed(2)}% (${res.du.toFixed(1)}В), лимит=${params.limit}%, потери=${res.pLoss.toFixed(0)}Вт`,
+            `ΔU=${res.duPct.toFixed(2)}% (${res.du.toFixed(1)}В), потери=${res.pLoss.toFixed(0)}Вт, ~${Math.round(res.costYear)}₽/год`,
             `Рекомендация: ${recommendedSection ? recommendedSection + ' мм²' : 'нужно усиление линии'}`
         ].join(' | ');
     }
