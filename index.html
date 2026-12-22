@@ -31,7 +31,17 @@
             --card: #2c1219;
             --border: #5c1d2b;
         }
-        .wrap { width: 100%; max-width: 1160px; display: flex; flex-direction: column; gap: 16px; }
+        body.n1-mode {
+            --bg: #171306;
+            --card: #29210b;
+            --border: #665018;
+        }
+        body.fault-mode.n1-mode {
+            --bg: #200912;
+            --card: #34101f;
+            --border: #7f1d35;
+        }
+        .wrap { width: 100%; max-width: 1180px; display: flex; flex-direction: column; gap: 16px; }
         .header {
             display: flex;
             flex-wrap: wrap;
@@ -151,6 +161,16 @@
             color: #fff;
             border-color: var(--err);
         }
+        .btn-n1 {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.55);
+        }
+        .btn-n1.active {
+            background: var(--warn);
+            color: #0f172a;
+            border-color: var(--warn);
+        }
         .btn:hover { opacity: 0.92; }
         .note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
         .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.84rem; }
@@ -190,7 +210,7 @@
     <div class="header">
         <div>
             <h1>Калькулятор потерь напряжения и нагрева кабеля</h1>
-            <p>Расчёт ΔU, нагрева, сечений, автомата, суточного профиля и стресс-теста аварии</p>
+            <p>Расчёт ΔU, нагрева, сечений, автомата, суточного профиля, аварии и режима N-1</p>
         </div>
         <div class="actions">
             <div class="tabs">
@@ -201,6 +221,7 @@
                 <button class="tab-btn" data-tab="compare" type="button">Сравнение и отчёт</button>
             </div>
             <button class="btn btn-fault" id="fault-btn" type="button">Авария ×1.6</button>
+            <button class="btn btn-n1" id="n1-btn" type="button">Резерв N-1</button>
             <button class="btn btn-ghost" id="copy-report-btn" type="button">Копировать</button>
             <button class="btn" id="download-txt-btn" type="button">Скачать .txt</button>
         </div>
@@ -363,7 +384,7 @@
             </div>
 
             <div class="note">
-                Нажмите «Авария ×1.6» в шапке, чтобы показать комиссии стресс-тест линии при пиковой нагрузке и жаре +40 °C.
+                «Авария ×1.6» моделирует скачок нагрузки и жару +40 °C. «Резерв N-1» — оценочный вылет фидера (мощность ×1.35 и просадка U на 5%).
             </div>
         </div>
     </div>
@@ -492,7 +513,7 @@
             <svg class="profile-svg" id="profile-svg" viewBox="0 0 800 240" preserveAspectRatio="none"></svg>
         </div>
         <div class="note">
-            Модель использует типовой суточный коэффициент (ночной минимум ~0.45, утренний/вечерний пик ~1.15). При включённой «Аварии ×1.6» график показывает критический перегруз.
+            Модель использует типовой суточный коэффициент (ночной минимум ~0.40, вечерний пик ~1.18).
         </div>
     </div>
 
@@ -561,7 +582,7 @@
     };
 
     let faultMode = false;
-    let savedSnapshot = null;
+    let n1Mode = false;
     let recommendedSection = null;
     let cableForBreaker = null;
     let fullReportText = '';
@@ -573,6 +594,7 @@
         tabProfile: document.getElementById('tab-profile'),
         tabCompare: document.getElementById('tab-compare'),
         faultBtn: document.getElementById('fault-btn'),
+        n1Btn: document.getElementById('n1-btn'),
         system: document.getElementById('system'),
         customWrap: document.getElementById('custom-voltage-wrap'),
         customV: document.getElementById('custom-v'),
@@ -647,21 +669,18 @@
     });
 
     els.faultBtn.addEventListener('click', () => {
-        if (!faultMode) {
-            savedSnapshot = { power: els.power.value, temp: els.temp.value };
-            faultMode = true;
-            els.power.value = (Math.max(0.1, parseFloat(els.power.value) || 45) * 1.6).toFixed(1);
-            els.temp.value = '40';
-        } else {
-            faultMode = false;
-            if (savedSnapshot) {
-                els.power.value = savedSnapshot.power;
-                els.temp.value = savedSnapshot.temp;
-            }
-        }
+        faultMode = !faultMode;
         document.body.classList.toggle('fault-mode', faultMode);
         els.faultBtn.classList.toggle('active', faultMode);
         els.faultBtn.textContent = faultMode ? 'Сбросить аварию' : 'Авария ×1.6';
+        update();
+    });
+
+    els.n1Btn.addEventListener('click', () => {
+        n1Mode = !n1Mode;
+        document.body.classList.toggle('n1-mode', n1Mode);
+        els.n1Btn.classList.toggle('active', n1Mode);
+        els.n1Btn.textContent = n1Mode ? 'Сбросить N-1' : 'Резерв N-1';
         update();
     });
 
@@ -686,10 +705,20 @@
         const rho = parseFloat(rhoStr);
         const [, installFactorStr] = els.install.value.split('|');
         const installFactor = parseFloat(installFactorStr);
-        const p = Math.max(0.01, parseFloat(els.power.value) || 0.01) * 1000;
+        let p = Math.max(0.01, parseFloat(els.power.value) || 0.01) * 1000;
+        let temp = parseFloat(els.temp.value) || 25;
+
+        if (faultMode) {
+            p *= 1.6;
+            temp = Math.max(temp, 40);
+        }
+        if (n1Mode) {
+            p *= 1.35;
+            u *= 0.95;
+        }
+
         const l = Math.max(0.1, parseFloat(els.length.value) || 0.1);
         const s = parseFloat(els.section.value);
-        const temp = parseFloat(els.temp.value) || 25;
         const cos = mode === 'dc' ? 1.0 : parseFloat(els.cos.value);
         const limit = parseFloat(els.limit.value);
         const hours = Math.max(1, parseFloat(els.hoursYear.value) || 4000);
@@ -807,6 +836,11 @@
         els.cos.disabled = params.mode === 'dc';
         els.limitVal.textContent = params.limit.toFixed(1) + '%';
 
+        const modeTags = [];
+        if (faultMode) modeTags.push('АВАРИЯ ×1.6');
+        if (n1Mode) modeTags.push('N-1');
+        const tagPrefix = modeTags.length ? `[${modeTags.join(' + ')}] ` : '';
+
         const res = evaluateCustom(params, params.matKey, params.rho, params.s);
         const uEnd = Math.max(0, params.u - res.du);
         const cb = cbSeries.find(n => n >= res.i * 1.1) || '—';
@@ -835,13 +869,13 @@
 
         if (res.duOk && res.heatOk) {
             els.status.className = 'status-badge status-ok';
-            els.status.textContent = (faultMode ? '[АВАРИЯ] ' : '') + 'НОРМА: проходит по потере напряжения и нагреву';
+            els.status.textContent = tagPrefix + 'НОРМА: проходит по потере напряжения и нагреву';
         } else if (!res.heatOk && res.duOk) {
             els.status.className = 'status-badge status-warn';
-            els.status.textContent = (faultMode ? '[АВАРИЯ] ' : '') + 'ПЕРЕГРЕВ: ΔU в норме, но превышен допустимый ток';
+            els.status.textContent = tagPrefix + 'ПЕРЕГРЕВ: ΔU в норме, но превышен допустимый ток';
         } else {
             els.status.className = 'status-badge status-err';
-            els.status.textContent = (faultMode ? '[АВАРИЯ] ' : '') + 'НЕ ПРОХОДИТ: требуется увеличить сечение';
+            els.status.textContent = tagPrefix + 'НЕ ПРОХОДИТ: требуется увеличить сечение';
         }
 
         recommendedSection = sections.find(sec => {
@@ -908,9 +942,9 @@
         `;
 
         fullReportText = [
-            'ОТЧЁТ ПО РАСЧЁТУ ЛИНИИ ЭЛЕКТРОСНАБЖЕНИЯ' + (faultMode ? ' [РЕЖИМ АВАРИИ ×1.6]' : ''),
+            'ОТЧЁТ ПО РАСЧЁТУ ЛИНИИ ЭЛЕКТРОСНАБЖЕНИЯ ' + tagPrefix.trim(),
             '----------------------------------------',
-            `Напряжение: ${params.u} В | Мощность: ${(params.p/1000).toFixed(1)} кВт | Длина: ${params.l} м | cos φ: ${params.cos.toFixed(2)}`,
+            `Напряжение (расчётное): ${params.u.toFixed(1)} В | Мощность (расчётная): ${(params.p/1000).toFixed(1)} кВт | Длина: ${params.l} м | cos φ: ${params.cos.toFixed(2)}`,
             `Материал: ${params.matKey.toUpperCase()} | Сечение: ${params.s} мм² | Температура: ${params.temp} °C`,
             `Расчётный ток: ${res.i.toFixed(1)} А | Допустимый ток: ${res.iMax.toFixed(0)} А (${res.heatPct.toFixed(0)}%)`,
             `Потеря напряжения: ${res.duPct.toFixed(2)}% (${res.du.toFixed(1)} В) при допуске ${params.limit.toFixed(1)}%`,
