@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Калькулятор потерь напряжения, нагрева и сечения кабеля</title>
+    <title>Калькулятор потерь напряжения, нагрева, сечения и подбора АВ</title>
     <style>
         :root {
             --bg: #0f172a;
@@ -37,7 +37,7 @@
         .header h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; }
         .header p { color: var(--muted); font-size: 0.92rem; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .tabs { display: flex; gap: 8px; }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
         .tab-btn {
             background: var(--card);
             color: var(--muted);
@@ -154,11 +154,12 @@
     <div class="header">
         <div>
             <h1>Калькулятор потерь напряжения и нагрева кабеля</h1>
-            <p>Проверка по ΔU, нагреву, сводная таблица сечений и оценка стоимости потерь</p>
+            <p>Проверка по ΔU, нагреву, сводная таблица сечений, экономика и подбор автомата</p>
         </div>
         <div class="actions">
             <div class="tabs">
                 <button class="tab-btn active" data-tab="calc" type="button">Калькулятор</button>
+                <button class="tab-btn" data-tab="breaker" type="button">Подбор автомата</button>
                 <button class="tab-btn" data-tab="table" type="button">Таблица и экономика</button>
             </div>
             <button class="btn btn-ghost" id="copy-report-btn" type="button">Скопировать отчет</button>
@@ -322,12 +323,88 @@
             </div>
 
             <div class="note">
-                Оценочная модель для учебных расчетов. Номинал аппарата защиты приведен как грубый ориентир и не заменяет расчет токов КЗ и селективности.
+                Оценочная модель для учебных расчетов. Для детального выбора аппарата защиты откройте вкладку «Подбор автомата».
             </div>
         </div>
     </div>
 
-    <!-- Вкладка 2: Таблица и экономика -->
+    <!-- Вкладка 2: Подбор автомата -->
+    <div id="tab-breaker" class="grid-2 hidden">
+        <div class="card">
+            <div class="field">
+                <label>Характер нагрузки</label>
+                <select id="load-type">
+                    <option value="resistive|1.0|B">Активная / освещение (запас ×1.0, хар-ка B)</option>
+                    <option value="mixed|1.15|C" selected>Смешанная / розетки / щит (запас ×1.15, хар-ка C)</option>
+                    <option value="motor|1.25|D">Электродвигатели / пуски (запас ×1.25, хар-ка D)</option>
+                </select>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Запас по току к Iрасч</label>
+                    <input type="number" id="cb-margin" value="1.15" min="1.0" max="2.0" step="0.05">
+                </div>
+                <div class="field">
+                    <label>Коэф. согласования (Iном ≤ k·Iдоп)</label>
+                    <input type="number" id="cb-coord" value="1.0" min="0.7" max="1.2" step="0.05">
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Синхронизация с калькулятором</label>
+                    <button class="btn btn-ghost" id="sync-from-calc-btn" type="button">Взять данные из калькулятора</button>
+                </div>
+                <div class="field">
+                    <label>Текущее сечение кабеля</label>
+                    <input type="number" id="cb-section-info" value="10" disabled>
+                </div>
+            </div>
+
+            <div class="note">
+                Параметры напряжения, мощности, cos φ, материала, прокладки и температуры берутся из общей модели (можно менять на вкладке «Калькулятор»).
+            </div>
+        </div>
+
+        <div class="card">
+            <div id="cb-status" class="status-badge status-ok">Расчет автомата...</div>
+
+            <div class="metric-grid">
+                <div class="metric">
+                    <div class="label">Расчетный ток (Iрасч)</div>
+                    <div class="value" id="cb-i-calc">— А</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Рекомендуемый АВ (Iном)</div>
+                    <div class="value" id="cb-i-nom">— А</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Допустимый ток кабеля (Iдоп)</div>
+                    <div class="value" id="cb-i-max">— А</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Характеристика расцепителя</div>
+                    <div class="value" id="cb-curve">—</div>
+                </div>
+            </div>
+
+            <div class="result-box">
+                <div id="cb-explain" style="font-size:0.88rem; line-height:1.5;">—</div>
+            </div>
+
+            <div class="rec-box">
+                <span id="cb-rec-text">Проверка согласования...</span>
+                <button class="btn" id="cb-fix-section-btn" type="button" style="display:none;">Подобрать кабель под АВ</button>
+            </div>
+
+            <div class="note">
+                Учебная проверка: учитывает токовую нагрузку и согласование с кабелем. Не заменяет расчёт токов КЗ, отключающей способности и селективности.
+            </div>
+        </div>
+    </div>
+
+    <!-- Вкладка 3: Таблица и экономика -->
     <div id="tab-table" class="card hidden">
         <div class="field-row">
             <div class="field">
@@ -386,6 +463,7 @@
 
     const els = {
         tabCalc: document.getElementById('tab-calc'),
+        tabBreaker: document.getElementById('tab-breaker'),
         tabTable: document.getElementById('tab-table'),
         system: document.getElementById('system'),
         customWrap: document.getElementById('custom-voltage-wrap'),
@@ -403,6 +481,19 @@
         limitVal: document.getElementById('limit-val'),
         hoursYear: document.getElementById('hours-year'),
         tariff: document.getElementById('tariff'),
+        loadType: document.getElementById('load-type'),
+        cbMargin: document.getElementById('cb-margin'),
+        cbCoord: document.getElementById('cb-coord'),
+        cbSectionInfo: document.getElementById('cb-section-info'),
+        syncBtn: document.getElementById('sync-from-calc-btn'),
+        cbStatus: document.getElementById('cb-status'),
+        cbICalc: document.getElementById('cb-i-calc'),
+        cbINom: document.getElementById('cb-i-nom'),
+        cbIMax: document.getElementById('cb-i-max'),
+        cbCurve: document.getElementById('cb-curve'),
+        cbExplain: document.getElementById('cb-explain'),
+        cbRecText: document.getElementById('cb-rec-text'),
+        cbFixBtn: document.getElementById('cb-fix-section-btn'),
         status: document.getElementById('status'),
         checkDu: document.getElementById('check-du'),
         checkHeat: document.getElementById('check-heat'),
@@ -427,15 +518,17 @@
     };
 
     let recommendedSection = null;
+    let cableForBreaker = null;
     let lastReport = '';
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            const isTable = btn.dataset.tab === 'table';
-            els.tabCalc.classList.toggle('hidden', isTable);
-            els.tabTable.classList.toggle('hidden', !isTable);
+            const tab = btn.dataset.tab;
+            els.tabCalc.classList.toggle('hidden', tab !== 'calc');
+            els.tabBreaker.classList.toggle('hidden', tab !== 'breaker');
+            els.tabTable.classList.toggle('hidden', tab !== 'table');
         });
     });
 
@@ -490,6 +583,55 @@
         const kwhYear = (pLoss / 1000) * params.hours;
         const costYear = kwhYear * params.tariff;
         return { i, iMax, du, duPct, duOk, heatOk, heatPct, rLine, pLoss, kwhYear, costYear };
+    }
+
+    function updateBreaker(params, res) {
+        const [, defaultMarginStr, curve] = els.loadType.value.split('|');
+        const margin = Math.max(1.0, parseFloat(els.cbMargin.value) || parseFloat(defaultMarginStr));
+        const coord = Math.max(0.5, parseFloat(els.cbCoord.value) || 1.0);
+
+        const iTarget = res.i * margin;
+        const iNom = cbSeries.find(n => n >= iTarget) || null;
+        const coordOk = iNom ? iNom <= res.iMax * coord : false;
+
+        els.cbSectionInfo.value = String(params.s);
+        els.cbICalc.textContent = res.i.toFixed(1) + ' А';
+        els.cbINom.textContent = iNom ? iNom + ' А' : '> 630 А';
+        els.cbIMax.textContent = res.iMax.toFixed(0) + ' А';
+        els.cbCurve.textContent = 'Тип ' + curve;
+
+        if (!iNom) {
+            els.cbStatus.className = 'status-badge status-err';
+            els.cbStatus.textContent = 'ВНЕ РЯДА: ток превышает 630 А';
+            els.cbExplain.textContent = 'Для таких токов обычно применяют силовые автоматы/выключатели на рамах или повышают напряжение.';
+            els.cbRecText.textContent = 'Требуется пересмотр схемы питания.';
+            els.cbFixBtn.style.display = 'none';
+            return iNom;
+        }
+
+        if (coordOk) {
+            els.cbStatus.className = 'status-badge status-ok';
+            els.cbStatus.textContent = `ПОДОБРАН АВТОМАТ ${iNom} А (тип ${curve}): согласован с кабелем`;
+            els.cbExplain.textContent = `Расчетный ток ${res.i.toFixed(1)} А с запасом ×${margin.toFixed(2)} даёт порог ${iTarget.toFixed(1)} А → выбран номинал ${iNom} А. Допустимый ток кабеля ${params.s} мм² составляет ${res.iMax.toFixed(0)} А (лимит согласования ${(res.iMax * coord).toFixed(0)} А).`;
+            els.cbRecText.textContent = 'Кабель защищён от перегрузки выбранным номиналом.';
+            els.cbFixBtn.style.display = 'none';
+        } else {
+            els.cbStatus.className = 'status-badge status-warn';
+            els.cbStatus.textContent = `НЕТ СОГЛАСОВАНИЯ: автомат ${iNom} А перегрузит кабель ${params.s} мм²`;
+            els.cbExplain.textContent = `По нагрузке нужен автомат ${iNom} А, но допустимый ток выбранного кабеля (${res.iMax.toFixed(0)} А × ${coord.toFixed(2)}) ниже номинала аппарата.`;
+            cableForBreaker = sections.find(sec => {
+                const r = evaluateSection(params, sec);
+                return iNom <= r.iMax * coord;
+            }) || null;
+            if (cableForBreaker) {
+                els.cbRecText.textContent = `Поднимите сечение кабеля до ${cableForBreaker} мм² под автомат ${iNom} А.`;
+                els.cbFixBtn.style.display = 'inline-block';
+            } else {
+                els.cbRecText.textContent = 'Даже 240 мм² не согласуется с этим номиналом — снизьте нагрузку или разделите линию.';
+                els.cbFixBtn.style.display = 'none';
+            }
+        }
+        return iNom;
     }
 
     function update() {
@@ -555,6 +697,8 @@
             els.applyBtn.style.display = 'none';
         }
 
+        const breakerNom = updateBreaker(params, res);
+
         els.tbody.innerHTML = sections.map(sec => {
             const r = evaluateSection(params, sec);
             const ok = r.duOk && r.heatOk;
@@ -584,9 +728,30 @@
             `U=${params.u}В, P=${(params.p/1000).toFixed(1)}кВт, L=${params.l}м, S=${params.s}мм², T=${params.temp}°C`,
             `I=${res.i.toFixed(1)}А / Iдоп=${res.iMax.toFixed(0)}А (${res.heatPct.toFixed(0)}%)`,
             `ΔU=${res.duPct.toFixed(2)}% (${res.du.toFixed(1)}В), потери=${res.pLoss.toFixed(0)}Вт, ~${Math.round(res.costYear)}₽/год`,
+            `АВ: ${breakerNom ? breakerNom + ' А' : '—'}`,
             `Рекомендация: ${recommendedSection ? recommendedSection + ' мм²' : 'нужно усиление линии'}`
         ].join(' | ');
     }
+
+    els.loadType.addEventListener('change', () => {
+        const [, defaultMarginStr] = els.loadType.value.split('|');
+        els.cbMargin.value = defaultMarginStr;
+        update();
+    });
+
+    els.syncBtn.addEventListener('click', () => {
+        update();
+        const prev = els.syncBtn.textContent;
+        els.syncBtn.textContent = 'Синхронизировано';
+        setTimeout(() => { els.syncBtn.textContent = prev; }, 1200);
+    });
+
+    els.cbFixBtn.addEventListener('click', () => {
+        if (cableForBreaker) {
+            els.section.value = String(cableForBreaker);
+            update();
+        }
+    });
 
     els.applyBtn.addEventListener('click', () => {
         if (recommendedSection) {
